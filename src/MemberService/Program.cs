@@ -4,6 +4,9 @@ using Microsoft.IdentityModel.Tokens;
 using VaultSharp;
 using VaultSharp.V1.AuthMethods.Token;
 using VaultSharp.V1.Commons;
+using MongoDB.Driver;
+using MemberService.Repositories;
+using MemberService.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -51,9 +54,29 @@ builder.Services
 
 // Add services to the container
 builder.Services.AddAuthorization();
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(
+            new System.Text.Json.Serialization.JsonStringEnumConverter(
+                allowIntegerValues: false));
+    });
 builder.Services.AddOpenApi();
 
+builder.Services.AddSingleton<IMongoClient>(_ =>
+    new MongoClient(
+        builder.Configuration["MongoDB:ConnectionString"]
+        ?? throw new InvalidOperationException(
+            "MongoDB connection string is missing.")));
+
+builder.Services.AddSingleton<IMongoDatabase>(sp =>
+    sp.GetRequiredService<IMongoClient>()
+        .GetDatabase("MemberDb"));
+
+builder.Services.AddScoped<IMemberRepository, MemberRepository>();
+
+builder.Services.AddScoped<
+    IMemberEventPublisher, MemberEventPublisher>();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline
