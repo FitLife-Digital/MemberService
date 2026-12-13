@@ -1,36 +1,40 @@
 ﻿using MemberService.Domain;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MemberService.Tests;
 
+[TestClass]
 public class MembershipTests
 {
-    [Fact]
+    // Verify that a new membership is active
+    [TestMethod]
     public void NewMembership_ShouldBeActive()
     {
         var membership = new Membership("member-1");
 
-        Assert.True(membership.IsActive);
-        Assert.Equal(MembershipStatus.Active, membership.Status);
+        Assert.IsTrue(membership.IsActive);
+        Assert.AreEqual(MembershipStatus.Active, membership.Status);
     }
 
-    [Fact]
+    // Verify that a paused membership is inactive
+    [TestMethod]
     public void PausedMembership_ShouldNotBeActive()
     {
         var membership = new Membership("member-1");
 
         membership.ChangeStatus(MembershipStatus.Paused);
 
-        Assert.False(membership.IsActive);
+        Assert.IsFalse(membership.IsActive);
     }
 
-    [Fact]
+    // Verify that a cancelled membership is inactive
+    [TestMethod]
     public void CancelledMembership_ShouldNotBeActive()
     {
         var membership = new Membership("member-1");
 
         membership.ChangeStatus(MembershipStatus.Cancelled);
 
-        Assert.False(membership.IsActive);
+        Assert.IsFalse(membership.IsActive);
     }
 }
