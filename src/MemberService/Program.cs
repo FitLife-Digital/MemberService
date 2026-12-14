@@ -19,7 +19,14 @@ string vaultAddr = builder.Configuration["VAULT_ADDR"]
 
 var authMethod = new TokenAuthMethodInfo(vaultToken);
 
-var vaultSettings = new VaultClientSettings(vaultAddr, authMethod);
+var httpClientHandler = new HttpClientHandler();
+httpClientHandler.ServerCertificateCustomValidationCallback =
+    (message, cert, chain, errors) => true;
+
+var vaultSettings = new VaultClientSettings(vaultAddr, authMethod)
+{
+    MyHttpClientProviderFunc = handler => new HttpClient(httpClientHandler)
+};
 
 IVaultClient vaultClient = new VaultClient(vaultSettings);
 
