@@ -20,6 +20,7 @@ public class MembersControllerTests
     private MembersController _controller = null!;
     private Member _member = null!;
 
+    
     // Initialize mocked dependencies before each test
     [TestInitialize]
     public void Setup()
@@ -302,4 +303,33 @@ public class MembersControllerTests
                 It.IsAny<MemberDeletedEvent>()),
             Times.Never);
     }
+    // Verify that a trainer can retrieve all members for class rosters
+    [TestMethod]
+    public async Task GetAll_AsTrainer_ShouldReturnMembers()
+    {
+        SetUser("Trainer");
+        _repository.Setup(r => r.GetAllAsync())
+            .ReturnsAsync(new List<Member> { _member });
+
+        var result = await _controller.GetAll();
+
+        Assert.IsInstanceOfType<OkObjectResult>(result);
+        _repository.Verify(r => r.GetAllAsync(), Times.Once);
+    }
+
+    // Verify that a trainer can retrieve a specific member by ID
+    [TestMethod]
+    public async Task GetById_AsTrainer_ShouldReturnOk()
+    {
+        SetUser("Trainer");
+        _repository.Setup(r => r.GetByIdAsync(_member.Id))
+            .ReturnsAsync(_member);
+
+        var result = await _controller.GetById(_member.Id);
+
+        Assert.IsInstanceOfType<OkObjectResult>(result);
+        var response = (OkObjectResult)result;
+        Assert.AreEqual(_member, response.Value);
+    }
+
 }
