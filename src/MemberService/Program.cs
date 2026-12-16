@@ -7,97 +7,133 @@ using VaultSharp.V1.Commons;
 using MongoDB.Driver;
 using MemberService.Repositories;
 using MemberService.Messaging;
+using NLog;
+using NLog.Web;
 
-var builder = WebApplication.CreateBuilder(args);
+// Initialize NLog
+var logger = NLog.LogManager.Setup()
+    .LoadConfigurationFromAppSettings()
+    .GetCurrentClassLogger();
 
-// Connect to Vault
-string vaultToken = builder.Configuration["VAULT_TOKEN"]
-    ?? throw new InvalidOperationException("VAULT_TOKEN mangler");
+logger.Info("Starting MemberService");
 
-string vaultAddr = builder.Configuration["VAULT_ADDR"]
-    ?? throw new InvalidOperationException("VAULT_ADDR mangler");
-
-var authMethod = new TokenAuthMethodInfo(vaultToken);
-
-var httpClientHandler = new HttpClientHandler();
-httpClientHandler.ServerCertificateCustomValidationCallback =
-    (message, cert, chain, errors) => true;
-
-var vaultSettings = new VaultClientSettings(vaultAddr, authMethod)
+try
 {
-    MyHttpClientProviderFunc = handler => new HttpClient(httpClientHandler)
-};
+    var builder = WebApplication.CreateBuilder(args);
 
-IVaultClient vaultClient = new VaultClient(vaultSettings);
+    // Configure NLog
+    builder.Logging.ClearProviders();
+    builder.Host.UseNLog();
 
-// Get Issuer and Secret from Vault
-Secret<SecretData> jwtSecret =
-    await vaultClient.V1.Secrets.KeyValue.V2.ReadSecretAsync(
-        path: "jwt",
-        mountPoint: "secret");
+    // Connect to Vault
+    string vaultToken = builder.Configuration["VAULT_TOKEN"]
+        ?? throw new InvalidOperationException("VAULT_TOKEN mangler");
 
-string myIssuer = jwtSecret.Data.Data["Issuer"].ToString()!;
-string mySecret = jwtSecret.Data.Data["Secret"].ToString()!;
+    string vaultAddr = builder.Configuration["VAULT_ADDR"]
+        ?? throw new InvalidOperationException("VAULT_ADDR mangler");
 
-// Configure JWT authentication
-builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
+    var authMethod = new TokenAuthMethodInfo(vaultToken);
+
+    var httpClientHandler = new HttpClientHandler();
+    httpClientHandler.ServerCertificateCustomValidationCallback =
+        (message, cert, chain, errors) => true;
+
+    var vaultSettings = new VaultClientSettings(vaultAddr, authMethod)
     {
-        options.TokenValidationParameters = new TokenValidationParameters
+        MyHttpClientProviderFunc = handler => new HttpClient(httpClientHandler)
+    };
+
+    IVaultClient vaultClient = new VaultClient(vaultSettings);
+
+    // Get Issuer and Secret from Vault
+    Secret<SecretData> jwtSecret =
+        await vaultClient.V1.Secrets.KeyValue.V2.ReadSecretAsync(
+            path: "jwt",
+            mountPoint: "secret");
+
+    string myIssuer = jwtSecret.Data.Data["Issuer"].ToString()!;
+    string mySecret = jwtSecret.Data.Data["Secret"].ToString()!;
+
+    // Configure JWT authentication
+    builder.Services
+        .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        .AddJwtBearer(options =>
         {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidateAudience = true,
+                ValidateLifetime = true,
+                ValidateIssuerSigningKey = true,
 
-            ValidIssuer = myIssuer,
-            ValidAudience = "fitlife-api",
+                ValidIssuer = myIssuer,
+                ValidAudience = "fitlife-api",
 
-            IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(mySecret))
-        };
-    });
+                IssuerSigningKey = new SymmetricSecurityKey(
+                    Encoding.UTF8.GetBytes(mySecret))
+            };
+        });
 
-// Add services to the container
-builder.Services.AddAuthorization();
-builder.Services.AddControllers()
-    .AddJsonOptions(options =>
+    // Add services to the container
+    builder.Services.AddAuthorization();
+
+    builder.Services.AddControllers()
+        .AddJsonOptions(options =>
+        {
+            options.JsonSerializerOptions.Converters.Add(
+                new System.Text.Json.Serialization.JsonStringEnumConverter(
+                    allowIntegerValues: false));
+        });
+
+    builder.Services.AddOpenApi();
+
+    // Configure MongoDB connection
+    builder.Services.AddSingleton<IMongoClient>(_ =>
+        new MongoClient(
+            builder.Configuration["MongoDB:ConnectionString"]
+            ?? throw new InvalidOperationException(
+                "MongoDB connection string is missing.")));
+
+    // Register MemberDb database
+    builder.Services.AddSingleton<IMongoDatabase>(sp =>
+        sp.GetRequiredService<IMongoClient>()
+            .GetDatabase("MemberDb"));
+
+    // Register member repository
+    builder.Services.AddScoped<IMemberRepository, MemberRepository>();
+
+    // Register RabbitMQ event publisher
+    builder.Services.AddScoped<
+        IMemberEventPublisher, MemberEventPublisher>();
+
+    var app = builder.Build();
+
+    // Configure the HTTP request pipeline
+    if (app.Environment.IsDevelopment())
     {
-        options.JsonSerializerOptions.Converters.Add(
-            new System.Text.Json.Serialization.JsonStringEnumConverter(
-                allowIntegerValues: false));
-    });
-builder.Services.AddOpenApi();
+        app.MapOpenApi();
+    }
 
-builder.Services.AddSingleton<IMongoClient>(_ =>
-    new MongoClient(
-        builder.Configuration["MongoDB:ConnectionString"]
-        ?? throw new InvalidOperationException(
-            "MongoDB connection string is missing.")));
+    app.UseHttpsRedirection();
 
-builder.Services.AddSingleton<IMongoDatabase>(sp =>
-    sp.GetRequiredService<IMongoClient>()
-        .GetDatabase("MemberDb"));
+    app.UseAuthentication();
+    app.UseAuthorization();
 
-builder.Services.AddScoped<IMemberRepository, MemberRepository>();
+    app.MapControllers();
 
-builder.Services.AddScoped<
-    IMemberEventPublisher, MemberEventPublisher>();
-var app = builder.Build();
+    // Health endpoint
+    app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
 
-// Configure the HTTP request pipeline
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
+    app.Run();
 }
-
-app.UseHttpsRedirection();
-
-app.UseAuthentication();
-app.UseAuthorization();
-
-app.MapControllers();
-app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
-
-app.Run();
+catch (Exception ex)
+{
+    // Log unexpected application failures
+    logger.Error(ex, "MemberService stopped unexpectedly");
+    throw;
+}
+finally
+{
+    // Flush logs and release NLog resources
+    NLog.LogManager.Shutdown();
+}
