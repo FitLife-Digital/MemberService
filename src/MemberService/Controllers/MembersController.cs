@@ -29,9 +29,9 @@ public class MembersController : ControllerBase
         _logger = logger;
     }
 
-    // Get all members as an admin
+    // Get all members as an admin or trainer
     [HttpGet]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Trainer")]
     public async Task<IActionResult> GetAll()
     {
         return Ok(await _repository.GetAllAsync());
@@ -63,10 +63,12 @@ public class MembersController : ControllerBase
 
     // Get a member by ID
     [HttpGet("{memberId}")]
-    [Authorize(Roles = "Admin,Member")]
+    [Authorize(Roles = "Admin,Trainer,Member")]
     public async Task<IActionResult> GetById(string memberId)
     {
-        if (!User.IsInRole("Admin") &&
+        var isStaff = User.IsInRole("Admin") || User.IsInRole("Trainer");
+
+        if (!isStaff &&
             User.FindFirst("memberId")?.Value != memberId)
         {
             _logger.LogWarning("Unauthorized access to member details");
