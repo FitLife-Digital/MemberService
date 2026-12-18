@@ -1,7 +1,7 @@
 using MemberService.Domain;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace MemberService.Tests;
+namespace MemberService.Tests.Unit.Domain;
 
 [TestClass]
 public class MembershipTests
