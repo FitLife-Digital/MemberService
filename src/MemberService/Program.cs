@@ -27,10 +27,10 @@ try
 
     // Connect to Vault
     string vaultToken = builder.Configuration["VAULT_TOKEN"]
-        ?? throw new InvalidOperationException("VAULT_TOKEN mangler");
+        ?? throw new InvalidOperationException("VAULT_TOKEN is missing");
 
     string vaultAddr = builder.Configuration["VAULT_ADDR"]
-        ?? throw new InvalidOperationException("VAULT_ADDR mangler");
+        ?? throw new InvalidOperationException("VAULT_ADDR is missing");
 
     var authMethod = new TokenAuthMethodInfo(vaultToken);
 

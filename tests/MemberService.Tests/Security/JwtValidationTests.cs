@@ -2,7 +2,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using MemberService.Controllers;
 
-namespace MemberService.Tests;
+namespace MemberService.Tests.Security;
 
 [TestClass]
 public class JwtValidationTests
