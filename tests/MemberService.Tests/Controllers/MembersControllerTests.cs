@@ -10,7 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using System.Security.Claims;
 
-namespace MemberService.Tests;
+namespace MemberService.Tests.Controllers;
 
 [TestClass]
 public class MembersControllerTests

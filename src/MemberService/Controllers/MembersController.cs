@@ -216,7 +216,16 @@ public class MembersController : ControllerBase
             return BadRequest("Invalid membership status.");
         }
 
-        member.Membership.ChangeStatus(request.Status.Value);
+        try
+        {
+            member.Membership.ChangeStatus(request.Status.Value);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Domain rule violated, e.g. reactivating a cancelled membership
+            _logger.LogWarning("Membership status change rejected: {Reason}", ex.Message);
+            return Conflict(ex.Message);
+        }
 
         await _repository.UpdateAsync(member);
 
