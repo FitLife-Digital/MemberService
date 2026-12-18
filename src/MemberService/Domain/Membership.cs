@@ -14,6 +14,9 @@ public class Membership
 
     public Membership(string memberId)
     {
+        if (string.IsNullOrWhiteSpace(memberId))
+            throw new ArgumentException("Invalid member ID.");
+
         MemberId = memberId;
         Status = MembershipStatus.Active;
         StartDate = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -24,6 +27,13 @@ public class Membership
         if (!Enum.IsDefined(status))
             throw new ArgumentException("Invalid membership status.");
 
+        if (Status == MembershipStatus.Cancelled &&
+            status == MembershipStatus.Active)
+        {
+            throw new InvalidOperationException(
+                "A cancelled membership cannot be reactivated.");
+        }
+
         Status = status;
 
         EndDate = status == MembershipStatus.Cancelled
@@ -31,4 +41,5 @@ public class Membership
             : null;
     }
 }
+
 
